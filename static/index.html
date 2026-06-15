@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Агро-Навігація - Система навігації агротехніки</title>
+
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&display=swap" />
+    
+    <!-- Leaflet.js for map -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    
+    <!-- Chart.js for graphs -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            background-color: #141414;
+            color: #e0e0e0;
+            font-family: 'IBM Plex Sans', 'Segoe UI', sans-serif;
+            overflow: hidden;
+            height: 100vh;
+        }
+        
+        #container {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            grid-template-rows: 80px 1fr 150px;
+            height: 100vh;
+            gap: 10px;
+            padding: 10px;
+        }
+        
+        /* Header */
+        header {
+            grid-column: 1 / -1;
+            background: linear-gradient(135deg, #2a2a2a 0%, #1e1e1e 100%);
+            border-left: 4px solid #888888;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-radius: 5px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.5);
+        }
+        
+        header h1 {
+            font-size: 24px;
+            font-weight: 600;
+        }
+        
+        .mode-badge {
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-weight: 700;
+            font-size: 16px;
+            min-width: 200px;
+            text-align: center;
+            background-color: #4CAF50;
+            color: white;
+            text-transform: uppercase;
+        }
+        
+        .mode-badge.gnss {
+            background-color: #4CAF50;
+        }
+        
+        .mode-badge.dead-reckoning {
+            background-color: #FFC107;
+            color: #000;
+        }
+        
+        .mode-badge.lidar {
+            background-color: #FF9800;
+            color: #000;
+        }
+        
+        .mode-badge.safe-stop {
+            background-color: #f44336;
+            color: white;
+            animation: blink 0.5s infinite;
+        }
+        
+        @keyframes blink {
+            0%, 50% { opacity: 1; }
+            51%, 100% { opacity: 0.5; }
+        }
+        
+        .time-display {
+            font-size: 14px;
+            color: #9e9e9e;
+        }
+        
+        /* Map section */
+        #mapContainer {
+            grid-column: 1 / 2;
+            grid-row: 2 / 3;
+            border-radius: 5px;
+            overflow: hidden;
+            border: 2px solid #2a2a2a;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.5);
+        }
+        
+        #map {
+            width: 100%;
+            height: 100%;
+        }
+        
+        /* Sensor status section */
+        #statusContainer {
+            grid-column: 2 / 3;
+            grid-row: 2 / 3;
+            background-color: #1e1e1e;
+            border-radius: 5px;
+            border: 2px solid #2a2a2a;
+            padding: 20px;
+            overflow-y: auto;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.5);
+        }
+        
+        .sensor-card {
+            background-color: #2a2a2a;
+            border-radius: 5px;
+            padding: 12px;
+            margin-bottom: 12px;
+            border-left: 4px solid #888888;
+        }
+        
+        .sensor-card.gnss-fixed {
+            border-left-color: #4CAF50;
+        }
+        
+        .sensor-card.gnss-degraded {
+            border-left-color: #FFC107;
+        }
+        
+        .sensor-card.gnss-lost {
+            border-left-color: #f44336;
+        }
+        
+        .sensor-card h4 {
+            margin-bottom: 8px;
+            font-size: 13px;
+            text-transform: uppercase;
+            color: #80deea;
+        }
+        
+        .sensor-info {
+            font-size: 12px;
+            color: #9e9e9e;
+            line-height: 1.6;
+        }
+        
+        .sensor-info-value {
+            color: #e0e0e0;
+            font-weight: 500;
+        }
+        
+        /* Chart section */
+        #chartContainer {
+            grid-column: 3 / 4;
+            grid-row: 2 / 3;
+            background-color: #1e1e1e;
+            border-radius: 5px;
+            border: 2px solid #2a2a2a;
+            padding: 15px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.5);
+        }
+        
+        canvas {
+            background-color: transparent;
+        }
+        
+        /* Log section */
+        #logContainer {
+            grid-column: 1 / -1;
+            grid-row: 3 / 4;
+            background-color: #1e1e1e;
+            border-radius: 5px;
+            border: 2px solid #2a2a2a;
+            padding: 15px;
+            overflow-y: auto;
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.5);
+        }
+        
+        #eventLog {
+            overflow-y: auto;
+            max-height: 130px;
+        }
+        
+        .event-item {
+            padding: 8px 12px;
+            margin-bottom: 6px;
+            border-radius: 3px;
+            font-size: 12px;
+            border-left: 3px solid;
+        }
+        
+        .event-critical {
+            background-color: rgba(244, 67, 54, 0.2);
+            border-left-color: #f44336;
+            color: #ff8a80;
+        }
+        
+        .event-warning {
+            background-color: rgba(255, 193, 7, 0.2);
+            border-left-color: #FFC107;
+            color: #ffe082;
+        }
+        
+        .event-info {
+            background-color: rgba(76, 175, 80, 0.2);
+            border-left-color: #4CAF50;
+            color: #a5d6a7;
+        }
+        
+        .event-time {
+            color: #90caf9;
+            font-size: 11px;
+        }
+        
+        /* Control buttons */
+        .button-group {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        
+        button {
+            background-color: #888888;
+            color: white;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            white-space: nowrap;
+        }
+        
+        button:hover {
+            background-color: #9e9e9e;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(136, 136, 136, 0.3);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        button.danger {
+            background-color: #f44336;
+        }
+        
+        button.danger:hover {
+            background-color: #da190b;
+        }
+        
+        button.secondary {
+            background-color: #1976d2;
+        }
+        
+        button.secondary:hover {
+            background-color: #2196f3;
+        }
+        
+        /* Scrollbar styling */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        
+        ::-webkit-scrollbar-track {
+            background: #2a2a2a;
+        }
+        
+        ::-webkit-scrollbar-thumb {
+            background: #888888;
+            border-radius: 4px;
+        }
+        
+        ::-webkit-scrollbar-thumb:hover {
+            background: #9e9e9e;
+        }
+        
+        /* Numerics section in status */
+        .numerics {
+            background-color: #141414;
+            border-radius: 4px;
+            padding: 10px;
+            margin-top: 10px;
+            border: 1px solid #888888;
+        }
+        
+        .numeric-item {
+            display: flex;
+            justify-content: space-between;
+            margin: 5px 0;
+            font-size: 12px;
+        }
+        
+        .numeric-label {
+            color: #9e9e9e;
+        }
+        
+        .numeric-value {
+            color: #80deea;
+            font-weight: 600;
+        }
+
+        .course-panel {
+            margin-top: 12px;
+            padding: 12px;
+            border-radius: 5px;
+            background: #0f2b4a;
+            border: 1px solid #1b4a6a;
+        }
+
+        .course-panel h4 {
+            font-size: 13px;
+            color: #c5e1a5;
+            margin-bottom: 8px;
+            text-transform: uppercase;
+        }
+
+        .req-text {
+            font-size: 12px;
+            color: #e0e0e0;
+            line-height: 1.5;
+            padding: 6px 8px;
+            border-left: 3px solid #7cb342;
+            background: rgba(124, 179, 66, 0.1);
+            border-radius: 3px;
+            margin-bottom: 10px;
+        }
+
+        .mode-timers {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            margin-bottom: 10px;
+        }
+
+        .timer-item {
+            background: rgba(15, 159, 165, 0.08);
+            border: 1px solid rgba(15, 159, 165, 0.25);
+            padding: 6px 8px;
+            border-radius: 4px;
+            font-size: 11px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .timer-item span:last-child {
+            color: #80deea;
+            font-weight: 600;
+        }
+
+        .quality-row {
+            font-size: 12px;
+            color: #9e9e9e;
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 4px;
+        }
+
+        .quality-value {
+            color: #e0e0e0;
+            font-weight: 600;
+        }
+
+        .error-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+            margin-top: 6px;
+        }
+
+        .error-table th,
+        .error-table td {
+            padding: 4px 6px;
+            border-bottom: 1px solid rgba(128, 222, 234, 0.2);
+            text-align: left;
+        }
+
+        .error-table th {
+            color: #80deea;
+            font-weight: 600;
+        }
+    </style>
+</head>
+<body>
+    <div id="container">
+        <header>
+            <h1>🚜 Агро-Навігація</h1>
+            <div class="mode-badge gnss" id="navMode">GNSS RTK</div>
+            <div class="time-display">
+                Час: <span id="timeDisplay">00:00</span>
+            </div>
+        </header>
+        
+        <div id="mapContainer">
+            <div id="map"></div>
+        </div>
+        
+        <div id="statusContainer">
+            <h3 style="margin-bottom: 15px; color: #80deea;">Статус сенсорів</h3>
+            
+            <div class="sensor-card gnss-fixed" id="gnssCard">
+                <h4>GNSS</h4>
+                <div class="sensor-info">
+                    Режим: <span class="sensor-info-value" id="gnssMode">RTK Fixed</span><br/>
+                    Супутники: <span class="sensor-info-value" id="gnssSat">12</span><br/>
+                    SNR: <span class="sensor-info-value" id="gnssSNR">45 дБГц</span><br/>
+                    Якість: <span class="sensor-info-value" id="gnssQuality">100%</span>
+                </div>
+            </div>
+            
+            <div class="sensor-card">
+                <h4>IMU</h4>
+                <div class="sensor-info">
+                    Статус: <span class="sensor-info-value">Активний ✓</span><br/>
+                    Дрейф: <span class="sensor-info-value" id="imuDrift">0.05 м</span><br/>
+                    Az: <span class="sensor-info-value" id="imuAz">0.01 м/с²</span><br/>
+                    Gz: <span class="sensor-info-value" id="imuGz">0.001 рад/с</span>
+                </div>
+            </div>
+            
+            <div class="sensor-card">
+                <h4>LiDAR</h4>
+                <div class="sensor-info">
+                    Статус: <span class="sensor-info-value" id="lidarStatus">Неактивна</span><br/>
+                    Рядок смещ: <span class="sensor-info-value" id="lidarOffset">—</span><br/>
+                    Точок: <span class="sensor-info-value" id="lidarPoints">16/16</span>
+                </div>
+            </div>
+            
+            <div class="numerics">
+                <div class="numeric-item">
+                    <span class="numeric-label">Відхилення:</span>
+                    <span class="numeric-value" id="cte">0.0 см</span>
+                </div>
+                <div class="numeric-item">
+                    <span class="numeric-label">X:</span>
+                    <span class="numeric-value" id="posX">0.00 м</span>
+                </div>
+                <div class="numeric-item">
+                    <span class="numeric-label">Y:</span>
+                    <span class="numeric-value" id="posY">0.00 м</span>
+                </div>
+                <div class="numeric-item">
+                    <span class="numeric-label">Швидкість:</span>
+                    <span class="numeric-value" id="speed">2.5 м/с (9 км/г)</span>
+                </div>
+                <div class="numeric-item">
+                    <span class="numeric-label">Точність:</span>
+                    <span class="numeric-value" id="accuracy">2.0 см</span>
+                </div>
+                <div class="numeric-item">
+                    <span class="numeric-label">Курс:</span>
+                    <span class="numeric-value" id="heading">45.0°</span>
+                </div>
+                <div class="numeric-item">
+                    <span class="numeric-label">Кут керма:</span>
+                    <span class="numeric-value" id="steeringAngle">0.0°</span>
+                </div>
+                <div class="numeric-item">
+                    <span class="numeric-label">Цикл:</span>
+                    <span class="numeric-value" id="cycleTime">0.6 мс</span>
+                </div>
+            </div>
+
+            <div class="course-panel">
+                <h4>Вимоги та метрики</h4>
+                <div class="req-text" id="requirementText">FR-01: Обробка GNSS | NFR-PER-01: точність ±2 см</div>
+
+                <div class="mode-timers">
+                    <div class="timer-item"><span>GNSS_RTK</span><span id="timerGnss">0.0s</span></div>
+                    <div class="timer-item"><span>DEAD_RECKONING</span><span id="timerDr">0.0s</span></div>
+                    <div class="timer-item"><span>LIDAR_NAV</span><span id="timerLidar">0.0s</span></div>
+                    <div class="timer-item"><span>SAFE_STOP</span><span id="timerSafe">0.0s</span></div>
+                </div>
+
+                <div class="quality-row">
+                    <span>GNSS SNR</span><span class="quality-value" id="gnssSnrPanel">-- дБГц</span>
+                </div>
+                <div class="quality-row">
+                    <span>Супутники</span><span class="quality-value" id="gnssSatPanel">0</span>
+                </div>
+
+                <table class="error-table">
+                    <thead>
+                        <tr>
+                            <th>Режим</th>
+                            <th>Похибка (м)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>GNSS</td><td id="errGnss">0.02</td></tr>
+                        <tr><td>DR</td><td id="errDr">0.00</td></tr>
+                        <tr><td>LiDAR</td><td id="errLidar">0.00</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        
+        <div id="chartContainer">
+            <canvas id="deviationChart"></canvas>
+        </div>
+        
+        <div id="logContainer">
+            <div id="eventLog"></div>
+            <div class="button-group">
+                <button id="btnStart">▶ Старт</button>
+                <button id="btnPause">⏸ Пауза</button>
+                <button id="btnReset">↺ Скинути</button>
+                <button id="btnSimulateLoss" class="secondary">⚡ GPS Втрата</button>
+                <button id="btnExtendedLoss" class="secondary">🔄 Тривала (60с)</button>
+                <button id="btnHelp" class="secondary">ℹ Довідка</button>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // ================== Configuration ==================
+        const BASE_LAT = 47.4100;
+        const BASE_LON = 35.9180;
+        const LAT_PER_M = 1 / 111320;
+        const LON_PER_M = 1 / (111320 * Math.cos(BASE_LAT * Math.PI / 180));
+        const FIELD_ORIGIN = { x: 50, y: 50 };
+        const FIELD_SIZE = { width: 500, height: 300 };
+        const MAP_CENTER = [
+            BASE_LAT + (FIELD_ORIGIN.y + FIELD_SIZE.height / 2) * LAT_PER_M,
+            BASE_LON + (FIELD_ORIGIN.x + FIELD_SIZE.width / 2) * LON_PER_M
+        ];
+        let map = null;
+        let ws = null;
+        let reconnectTimer = null;
+        let isPaused = false;
+        let pendingStart = false;
+        let lastTimestamp = null;
+        const shownEvents = new Set();
+        let trajectoryLine = null;
+        let trueTrajectoryLine = null;
+        let trajectoryPoints = [];
+        let trueTrajectoryPoints = [];
+        const modeDurations = {
+            GNSS_RTK: 0,
+            DEAD_RECKONING: 0,
+            LIDAR_NAV: 0,
+            SAFE_STOP: 0
+        };
+        const requirementMap = {
+            GNSS_RTK: 'FR-01: Обробка GNSS | NFR-PER-01: точність ±2 см',
+            DEAD_RECKONING: 'FR-04: Автономне позиціонування (Dead Reckoning)',
+            LIDAR_NAV: 'FR-05: Локальна навігація LiDAR/SLAM',
+            SAFE_STOP: 'BR-01: Мінімізація простоїв'
+        };
+
+        function xyToLatLng(x, y) {
+            return [BASE_LAT + y * LAT_PER_M, BASE_LON + x * LON_PER_M];
+        }
+        
+        // ================== Map Initialization ==================
+        function initMap() {
+            map = L.map('map').setView(MAP_CENTER, 17);
+            L.tileLayer(
+                'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+                {
+                    attribution: 'Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics',
+                    maxZoom: 19
+                }
+            ).addTo(map);
+            
+            // Field boundary (500x300m) with local origin offset
+            const fieldBounds = [
+                xyToLatLng(FIELD_ORIGIN.x, FIELD_ORIGIN.y),
+                xyToLatLng(FIELD_ORIGIN.x + FIELD_SIZE.width, FIELD_ORIGIN.y),
+                xyToLatLng(FIELD_ORIGIN.x + FIELD_SIZE.width, FIELD_ORIGIN.y + FIELD_SIZE.height),
+                xyToLatLng(FIELD_ORIGIN.x, FIELD_ORIGIN.y + FIELD_SIZE.height),
+                xyToLatLng(FIELD_ORIGIN.x, FIELD_ORIGIN.y)
+            ];
+            
+            L.polyline(fieldBounds, { color: '#4CAF50', weight: 2, opacity: 0.7 }).addTo(map);
+            
+            const startLatLng = xyToLatLng(FIELD_ORIGIN.x, FIELD_ORIGIN.y);
+
+            // Tractor marker
+            window.tractorMarker = L.circleMarker(startLatLng, { 
+                radius: 8, 
+                color: '#80deea', 
+                fill: true, 
+                fillColor: '#4CAF50',
+                weight: 2
+            }).addTo(map).bindPopup('Трактор');
+            
+            // True position marker (semi-transparent)
+            window.trueMarker = L.circleMarker(startLatLng, { 
+                radius: 5, 
+                color: 'rgba(255,255,255,0.3)',
+                fill: true,
+                fillColor: 'rgba(255,255,255,0.1)',
+                weight: 1
+            }).addTo(map).bindPopup('Справжня позиція');
+            
+            // Path polyline
+            trajectoryLine = L.polyline([], { color: '#aaaaaa', weight: 3 }).addTo(map);
+            trueTrajectoryLine = L.polyline([], { color: 'rgba(255,255,255,0.4)', weight: 2 }).addTo(map);
+        }
+        
+        // ================== Chart Initialization ==================
+        const chartConfig = {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    {
+                        label: 'Відхилення від курсу (см)',
+                        data: [],
+                        borderColor: '#FF9800',
+                        backgroundColor: 'rgba(255, 152, 0, 0.08)',
+                        borderWidth: 2,
+                        pointRadius: 0,
+                        tension: 0.3
+                    },
+                    {
+                        label: 'Дрейф IMU (см)',
+                        data: [],
+                        borderColor: '#FFC107',
+                        borderWidth: 1,
+                        pointRadius: 0,
+                        borderDash: [5, 5],
+                        tension: 0.3
+                    }
+                ]
+            },
+            options: {
+                animation: false,
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: {
+                    legend: { labels: { color: '#e0e0e0', font: { size: 11 } } }
+                },
+                scales: {
+                    x: { 
+                        ticks: { color: '#9e9e9e', maxTicksLimit: 8 },
+                        grid: { color: '#333333' },
+                        title: { display: true, text: 'Час (с)', color: '#9e9e9e' }
+                    },
+                    y: { 
+                        ticks: { color: '#9e9e9e' },
+                        grid: { color: '#333333' },
+                        title: { display: true, text: 'Похибка (см)', color: '#9e9e9e' }
+                    }
+                }
+            }
+        };
+        
+        window.errorChart = new Chart(
+            document.getElementById('deviationChart'),
+            chartConfig
+        );
+        
+        // ================== WebSocket Connection ==================
+        function connectWebSocket() {
+            ws = new WebSocket(`ws://${window.location.host}/ws`);
+
+            ws.onopen = () => {
+                console.log('WebSocket підключено');
+                addEvent('SYSTEM', 'Підключено до сервера навігації');
+                clearTimeout(reconnectTimer);
+                if (pendingStart) {
+                    pendingStart = false;
+                    ws.send(JSON.stringify({ action: 'start' }));
+                    addEvent('INFO', 'Симуляцію запущено');
+                }
+            };
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                if (data.status) return;
+                updateUI(data);
+            };
+
+            ws.onclose = () => {
+                addEvent('SYSTEM', "З'єднання розірвано. Перепідключення...");
+                reconnectTimer = setTimeout(connectWebSocket, 2000);
+            };
+
+            ws.onerror = (err) => console.error('WebSocket помилка:', err);
+        }
+        
+        // ================== Update Display ==================
+        function updateUI(data) {
+            if (!data || !data.position) return;
+
+            const modeBadge = document.getElementById('navMode');
+            modeBadge.textContent = data.mode;
+            modeBadge.className = 'mode-badge ' + getModeClass(data.mode);
+
+            if (typeof data.timestamp === 'number') {
+                updateModeTimers(data.mode, data.timestamp);
+            }
+
+            document.getElementById('requirementText').textContent =
+                requirementMap[data.mode] || 'FR-01: Обробка GNSS | NFR-PER-01: точність ±2 см';
+
+            document.getElementById('posX').textContent = data.position.x.toFixed(2) + ' м';
+            document.getElementById('posY').textContent = data.position.y.toFixed(2) + ' м';
+            document.getElementById('heading').textContent = data.position.heading_deg.toFixed(1) + '°';
+
+            const speedMs = data.position.speed;
+            const speedKmh = (speedMs * 3.6).toFixed(1);
+            document.getElementById('speed').textContent = `${speedKmh} км/г (${speedMs.toFixed(1)} м/с)`;
+
+            const cte = data.cross_track_error;
+            const cteEl = document.getElementById('cte');
+            cteEl.textContent = (cte * 100).toFixed(1) + ' см';
+            cteEl.style.color =
+                Math.abs(cte) < 0.05 ? '#4CAF50' :
+                Math.abs(cte) < 0.15 ? '#FFC107' : '#f44336';
+
+            const uncertainty = data.position.position_uncertainty;
+            document.getElementById('accuracy').textContent = (uncertainty * 100).toFixed(1) + ' см';
+
+            document.getElementById('gnssMode').textContent = data.gnss.mode;
+            document.getElementById('gnssSat').textContent = data.gnss.satellites;
+            document.getElementById('gnssSNR').textContent = data.gnss.snr.toFixed(1) + ' дБГц';
+            document.getElementById('gnssQuality').textContent = Math.round(data.gnss.signal_quality * 100) + '%';
+            document.getElementById('gnssSnrPanel').textContent = data.gnss.snr.toFixed(1) + ' дБГц';
+            document.getElementById('gnssSatPanel').textContent = data.gnss.satellites;
+
+            document.getElementById('imuDrift').textContent = data.imu.drift_error.toFixed(4) + ' м';
+
+            const lidarActive = Boolean(data.lidar?.active);
+            document.getElementById('lidarStatus').textContent = lidarActive ? 'Активна ✓' : 'Неактивна';
+            document.getElementById('lidarOffset').textContent =
+                data.lidar?.row_offset !== null && data.lidar?.row_offset !== undefined
+                    ? data.lidar.row_offset.toFixed(2) + ' м'
+                    : '—';
+            document.getElementById('lidarPoints').textContent =
+                Array.isArray(data.lidar?.scan_points)
+                    ? `${data.lidar.scan_points.length}/16`
+                    : '0/16';
+
+            const gnssCard = document.getElementById('gnssCard');
+            gnssCard.className = 'sensor-card';
+            if (data.gnss.mode === 'RTK_FIXED') {
+                gnssCard.classList.add('gnss-fixed');
+            } else if (data.gnss.mode === 'LOST') {
+                gnssCard.classList.add('gnss-lost');
+            } else {
+                gnssCard.classList.add('gnss-degraded');
+            }
+
+            const lat = data.position.lat;
+            const lon = data.position.lon;
+            window.tractorMarker.setLatLng([lat, lon]);
+
+            trajectoryPoints.push([lat, lon]);
+            if (trajectoryPoints.length > 500) trajectoryPoints.shift();
+            if (trajectoryLine) trajectoryLine.setLatLngs(trajectoryPoints);
+
+            if (data.true_position) {
+                const trueLat = BASE_LAT + data.true_position.y * LAT_PER_M;
+                const trueLon = BASE_LON + data.true_position.x * LON_PER_M;
+                trueTrajectoryPoints.push([trueLat, trueLon]);
+                if (trueTrajectoryPoints.length > 500) trueTrajectoryPoints.shift();
+                if (trueTrajectoryLine) trueTrajectoryLine.setLatLngs(trueTrajectoryPoints);
+            }
+
+            document.getElementById('steeringAngle').textContent =
+                (data.position.steering_angle_deg ?? 0).toFixed(1) + '°';
+            document.getElementById('cycleTime').textContent = data.cycle_time_ms.toFixed(1) + ' мс';
+
+            document.getElementById('errGnss').textContent = '0.02';
+            document.getElementById('errDr').textContent = data.imu.drift_error.toFixed(2);
+            document.getElementById('errLidar').textContent = Math.max(data.imu.drift_error * 0.4, 0.05).toFixed(2);
+
+            const minutes = Math.floor(data.timestamp / 60);
+            const seconds = (data.timestamp % 60).toFixed(1);
+            document.getElementById('timeDisplay').textContent = `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+
+            updateChart(data);
+
+            if (data.event_log && data.event_log.length > 0) {
+                data.event_log.slice(-3).forEach(evt => {
+                    if (!shownEvents.has(evt.timestamp)) {
+                        shownEvents.add(evt.timestamp);
+                        addEvent(evt.level, evt.message);
+                    }
+                });
+            }
+        }
+
+        function getModeClass(mode) {
+            const classes = {
+                'GNSS_RTK': 'gnss',
+                'DEAD_RECKONING': 'dead-reckoning',
+                'LIDAR_NAV': 'lidar',
+                'SAFE_STOP': 'safe-stop',
+                'INITIALIZING': 'initializing'
+            };
+            return classes[mode] || '';
+        }
+        
+        let chartLabels = [];
+        let chartCTE = [];
+        let chartDrift = [];
+        const MAX_CHART_POINTS = 100;
+
+        function updateChart(data) {
+            const t = data.timestamp.toFixed(1) + 'с';
+            chartLabels.push(t);
+            chartCTE.push((data.cross_track_error * 100).toFixed(2));
+            chartDrift.push((data.imu.drift_error * 100).toFixed(2));
+
+            if (chartLabels.length > MAX_CHART_POINTS) {
+                chartLabels.shift();
+                chartCTE.shift();
+                chartDrift.shift();
+            }
+
+            window.errorChart.data.labels = chartLabels;
+            window.errorChart.data.datasets[0].data = chartCTE;
+            window.errorChart.data.datasets[1].data = chartDrift;
+            window.errorChart.update('none');
+        }
+        
+        function addEvent(level, message) {
+            const logDiv = document.getElementById('eventLog');
+            const levelLower = String(level || 'info').toLowerCase();
+            const levelClass = ['info', 'warning', 'critical'].includes(levelLower)
+                ? levelLower
+                : 'info';
+            const time = new Date().toLocaleTimeString();
+            const item = document.createElement('div');
+            item.className = `event-item event-${levelClass}`;
+            item.innerHTML = `<span class="event-time">[${time}]</span> ${message}`;
+            logDiv.appendChild(item);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function updateModeTimers(mode, timestamp) {
+            if (lastTimestamp === null) {
+                lastTimestamp = timestamp;
+                return;
+            }
+
+            const delta = Math.max(0, timestamp - lastTimestamp);
+            if (modeDurations[mode] !== undefined) {
+                modeDurations[mode] += delta;
+            }
+            lastTimestamp = timestamp;
+
+            document.getElementById('timerGnss').textContent = modeDurations.GNSS_RTK.toFixed(1) + 's';
+            document.getElementById('timerDr').textContent = modeDurations.DEAD_RECKONING.toFixed(1) + 's';
+            document.getElementById('timerLidar').textContent = modeDurations.LIDAR_NAV.toFixed(1) + 's';
+            document.getElementById('timerSafe').textContent = modeDurations.SAFE_STOP.toFixed(1) + 's';
+        }
+        
+        // ================== Button Handlers ==================
+        document.getElementById('btnStart').onclick = () => {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                addEvent('WARNING', 'Немає з\'єднання з сервером — перепідключення...');
+                pendingStart = true;
+                connectWebSocket();
+                return;
+            }
+            ws.send(JSON.stringify({ action: 'start' }));
+            addEvent('INFO', 'Симуляцію запущено');
+        };
+
+        document.getElementById('btnPause').onclick = () => {
+            ws?.send(JSON.stringify({ action: 'pause' }));
+            addEvent('INFO', 'Симуляцію призупинено');
+        };
+
+        document.getElementById('btnReset').onclick = () => {
+            ws?.send(JSON.stringify({ action: 'reset' }));
+            trajectoryPoints = [];
+            trueTrajectoryPoints = [];
+            if (trajectoryLine) trajectoryLine.setLatLngs([]);
+            if (trueTrajectoryLine) trueTrajectoryLine.setLatLngs([]);
+            document.getElementById('eventLog').innerHTML = '';
+            chartLabels = [];
+            chartCTE = [];
+            chartDrift = [];
+            window.errorChart.data.labels = [];
+            window.errorChart.data.datasets.forEach(d => d.data = []);
+            window.errorChart.update('none');
+            addEvent('INFO', 'Симуляцію скинуто');
+        };
+
+        document.getElementById('btnSimulateLoss').onclick = () => {
+            ws?.send(JSON.stringify({ action: 'scenario', name: 'gnss_loss' }));
+            addEvent('WARNING', '⚡ Ініційована коротка втрата GPS (10 с)');
+        };
+
+        document.getElementById('btnExtendedLoss').onclick = () => {
+            ws?.send(JSON.stringify({ action: 'scenario', name: 'extended_loss' }));
+            addEvent('WARNING', '🔄 Ініційована тривала втрата GPS (60 с) — тест LiDAR режиму');
+        };
+        
+        document.getElementById('btnHelp').onclick = () => {
+            alert('Агро-Навігація: Демонстрація системи автоматичної навігації агротехніки\n\n' +
+                  'Режими:\n' +
+                  '🟢 GNSS RTK - точні координати RTK\n' +
+                  '🟡 Dead Reckoning - позиція без GPS (до 30с)\n' +
+                  '🟠 LiDAR NAV - корекція за LiDAR рядками\n' +
+                  '🔴 Safe Stop - аварійна зупинка (помилка > 2м)\n\n' +
+                  'Кнопки:\n' +
+                  '⚡ GPS Втрата - 10-15 секунд без сигналу\n' +
+                  '🔄 Тривала - 60 секунд тривалої втрати\n');
+        };
+        
+        // ================== Initialization ==================
+        window.addEventListener('load', () => {
+            initMap();
+            connectWebSocket();
+        });
+    </script>
+</body>
+</html>
